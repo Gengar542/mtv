@@ -2390,3 +2390,9 @@ body {
     }
 }
 
+
+.form-hint {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin: -2px 0 6px;
+}

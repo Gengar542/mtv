@@ -253,8 +253,8 @@ class StationDB {
         }
 
         const youtubeVideoId = safeVideoUrl ? SecurityGuard.parseYouTubeVideoId(safeVideoUrl) : null;
-        if (!safeAudioUrl && !youtubeVideoId) {
-            throw new Error('Debes proporcionar un audio válido o un enlace de YouTube.');
+        if (!safeAudioUrl && !safeVideoUrl) {
+            throw new Error('Debes proporcionar un audio o un videoclip válido.');
         }
 
         const fallbackCover = youtubeVideoId

@@ -23,6 +23,7 @@ class MTVPlayer {
         this.currentYouTubeId = null;
         this.hasSeparateAudio = false;
         this.isYouTubePlaying = false;
+        this.videoIsMaster = false; // MP4/WebM sin audio aparte: suena con su propio audio
 
         this.activeObjectUrls = [];
         this.lowerThirdTimer = null;
@@ -105,6 +106,7 @@ class MTVPlayer {
 
         if (this.corsAudio) this.corsAudio.volume = val;
         if (this.noCorsAudio) this.noCorsAudio.volume = val;
+        if (this.video) this.video.volume = val;
         if (!this.hasSeparateAudio && this.currentYouTubeId) {
             this.sendYouTubeCommand('setVolume', [Math.round(val * 100)]);
             this.sendYouTubeCommand(val === 0 ? 'mute' : 'unMute');
@@ -203,11 +205,15 @@ class MTVPlayer {
         audioEl.addEventListener('play', () => {
             if (audioEl !== this.activeAudio) return;
             this.updatePlayPauseIcon(true);
-            this.visualizer.setLiveAnalyserActive(audioEl === this.corsAudio);
-            this.visualizer.start();
 
-            if (this.video && this.video.src && !this.forceVisualizerMode) {
-                this.video.play().catch(() => {});
+            // Cuando el videoclip lleva su propio sonido, él es el motor y se muestra en pantalla
+            if (audioEl !== this.video) {
+                this.visualizer.setLiveAnalyserActive(audioEl === this.corsAudio);
+                this.visualizer.start();
+
+                if (this.video && this.video.src && !this.forceVisualizerMode) {
+                    this.video.play().catch(() => {});
+                }
             }
 
             if (this.currentSong && this.lastCountedPlaySongId !== this.currentSong.id) {
@@ -225,7 +231,7 @@ class MTVPlayer {
         audioEl.addEventListener('pause', () => {
             if (audioEl !== this.activeAudio) return;
             this.updatePlayPauseIcon(false);
-            if (this.video) this.video.pause();
+            if (this.video && this.video !== audioEl) this.video.pause();
         });
 
         audioEl.addEventListener('ended', () => {
@@ -240,7 +246,7 @@ class MTVPlayer {
         audioEl.addEventListener('timeupdate', () => {
             if (audioEl !== this.activeAudio) return;
             this.updateProgress();
-            if (this.video && !this.video.paused && Math.abs(this.video.currentTime - audioEl.currentTime) > 0.6) {
+            if (this.video && this.video !== audioEl && !this.video.paused && Math.abs(this.video.currentTime - audioEl.currentTime) > 0.6) {
                 this.video.currentTime = audioEl.currentTime;
             }
         });
@@ -248,7 +254,9 @@ class MTVPlayer {
         audioEl.addEventListener('error', () => {
             if (audioEl !== this.activeAudio) return;
             if (window.app) {
-                window.app.showToast('Error reproduciendo la pista de audio. Verifica la conexión o formato.', 'warning');
+                window.app.showToast(audioEl === this.video
+                    ? 'Error reproduciendo el videoclip. Verifica la conexión o formato.'
+                    : 'Error reproduciendo la pista de audio. Verifica la conexión o formato.', 'warning');
             }
         });
     }
@@ -256,6 +264,7 @@ class MTVPlayer {
     initEventListeners() {
         this.attachAudioEvents(this.corsAudio);
         this.attachAudioEvents(this.noCorsAudio);
+        this.attachAudioEvents(this.video);
 
         document.getElementById('btn-play-pause')?.addEventListener('click', () => this.togglePlayPause());
         document.getElementById('btn-next-track')?.addEventListener('click', () => this.playNextTrack());
@@ -299,6 +308,10 @@ class MTVPlayer {
         document.getElementById('btn-toggle-media-mode')?.addEventListener('click', () => {
             if (!this.hasSeparateAudio && this.currentYouTubeId) {
                 window.app?.showToast('Esta canción reproduce su audio y video directamente desde YouTube.', 'info');
+                return;
+            }
+            if (this.videoIsMaster) {
+                window.app?.showToast('Este videoclip se emite con su propio sonido.', 'info');
                 return;
             }
             this.forceVisualizerMode = !this.forceVisualizerMode;
@@ -671,11 +684,20 @@ class MTVPlayer {
             }
         }
 
+        // Sin audio aparte, un MP4/WebM se emite con su propio sonido y hace de motor principal
+        this.videoIsMaster = !audioSrc && Boolean(this.video?.getAttribute('src'));
+        if (this.videoIsMaster) {
+            this.activeAudio = this.video;
+            this.video.muted = false;
+            this.video.loop = false;
+            this.video.volume = this.getVolume();
+        }
+
         this.updateMediaViewport();
         this.updatePlayerUI(song, bandInfo);
         this.triggerMTVLowerThird(song, bandInfo);
 
-        if (autoPlay && audioSrc) {
+        if (autoPlay && (audioSrc || this.videoIsMaster)) {
             this.activeAudio.play().catch(() => {
                 // El navegador puede requerir clic del usuario para iniciar reproducción automática
                 this.updatePlayPauseIcon(false);
@@ -710,7 +732,9 @@ class MTVPlayer {
         const videoModeBadge = document.getElementById('media-mode-badge');
         const hasNativeVideo = Boolean(this.video && this.video.getAttribute('src'));
         const hasYouTube = Boolean(this.currentYouTubeId);
-        const showVideo = (!this.hasSeparateAudio && hasYouTube) || ((hasNativeVideo || hasYouTube) && !this.forceVisualizerMode);
+        const showVideo = this.videoIsMaster
+            || (!this.hasSeparateAudio && hasYouTube)
+            || ((hasNativeVideo || hasYouTube) && !this.forceVisualizerMode);
 
         if (showVideo && hasYouTube && this.youtubeFrame) {
             this.video?.classList.remove('active');
@@ -883,9 +907,9 @@ class MTVPlayer {
         if (total === 0) return;
 
         // Como en cualquier reproductor: si la canción ya avanzó, "anterior" la reinicia
-        if (this.hasSeparateAudio && this.activeAudio && this.activeAudio.currentTime > 3) {
+        if ((this.hasSeparateAudio || this.videoIsMaster) && this.activeAudio && this.activeAudio.currentTime > 3) {
             this.activeAudio.currentTime = 0;
-            if (this.video && this.video.getAttribute('src')) this.video.currentTime = 0;
+            if (this.video && this.video !== this.activeAudio && this.video.getAttribute('src')) this.video.currentTime = 0;
             this.updateProgress();
             return;
         }

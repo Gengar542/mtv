@@ -267,8 +267,11 @@ class BandRegistrationModule {
                 ? SecurityGuard.parseYouTubeVideoId(videoUrlFallbackRaw)
                 : null;
 
-            if (!this.audioFile && !audioUrlFallbackRaw && !ytVideoIdPreview) {
-                throw new Error('Debes subir un archivo de audio, poner una URL HTTPS de audio o ingresar un enlace de YouTube.');
+            // Un videoclip (archivo MP4/WebM, enlace MP4 o YouTube) puede publicarse solo: suena con su propio audio
+            const hasAudioSource = Boolean(this.audioFile || audioUrlFallbackRaw);
+            const hasVideoSource = Boolean(this.videoFile || videoUrlFallbackRaw);
+            if (!hasAudioSource && !hasVideoSource) {
+                throw new Error('Debes subir un audio o un videoclip (archivo MP4/WebM, enlace MP4 HTTPS o YouTube).');
             }
 
             let safeAudioFallback = null;
