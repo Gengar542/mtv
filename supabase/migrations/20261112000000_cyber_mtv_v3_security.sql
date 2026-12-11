@@ -1,5 +1,5 @@
 -- ==========================================================================
--- CYBER-MTV BROADCAST PLATFORM v3.0 — SUPABASE SECURITY & SCHEMA UPGRADE
+-- NEON TV BROADCAST PLATFORM v3.0 — SUPABASE SECURITY & SCHEMA UPGRADE
 -- ==========================================================================
 -- INSTRUCCIONES DE INSTALACIÓN (Supabase Dashboard > SQL Editor > New Query):
 -- 1. Pega y ejecuta este script completo (es idempotente: sirve tanto para
@@ -383,7 +383,7 @@ BEGIN
     ));
     v_display_name := left(regexp_replace(v_display_name, '[[:cntrl:]]', '', 'g'), 80);
     IF char_length(v_display_name) < 2 THEN
-        v_display_name := 'Usuario MTV';
+        v_display_name := 'Usuario Neon';
     END IF;
 
     INSERT INTO public.profiles (id, email, display_name, role)
@@ -815,7 +815,7 @@ CREATE INDEX IF NOT EXISTS idx_songs_owner_id ON public.songs(owner_id);
 CREATE INDEX IF NOT EXISTS idx_audit_created_at ON public.security_audit_logs(created_at DESC);
 
 INSERT INTO public.stations (id, name, genre, description, cover) VALUES
-('rock-indie', 'MTV Rock Independiente', 'Indie Rock / Post-Punk', 'Videoclips en vivo, riffs distorsionados y rock garajero independiente.', 'https://images.unsplash.com/photo-1498038432885-c6f3f1b912ee?w=600&q=80'),
+('rock-indie', 'Neon Rock Independiente', 'Indie Rock / Post-Punk', 'Videoclips en vivo, riffs distorsionados y rock garajero independiente.', 'https://images.unsplash.com/photo-1498038432885-c6f3f1b912ee?w=600&q=80'),
 ('synthwave-cyber', 'Synthwave & Cyberpunk TV', 'Synthwave / Retro Electro', 'Videoclips con estética ochentera, luces de neón y carreras de autos futuristas.', 'https://images.unsplash.com/photo-1508700115892-45ecd05ae2ad?w=600&q=80'),
 ('pop-latino-indie', 'Pop Alternativo & Funk', 'Indie Pop / Funk', 'Videoclips llenos de color, ritmos bañados por el sol y grooves bailables.', 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&q=80')
 ON CONFLICT (id) DO NOTHING;

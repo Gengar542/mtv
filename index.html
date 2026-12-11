@@ -6,7 +6,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <title>CYBER-MTV BROADCAST | Studio Radio & Music Video Platform</title>
+    <title>NEON TV BROADCAST | Studio Radio & Music Video Platform</title>
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -30,7 +30,7 @@
                 <i class="fa-solid fa-bars"></i>
             </button>
             <div class="studio-brand">
-                <div class="brand-badge-mtv">CYBER<span>MTV</span></div>
+                <div class="brand-badge-mtv">NEON<span>TV</span></div>
                 <div class="brand-title-box">
                     <span class="brand-main-title">ESTUDIO NACIONAL DE BANDAS</span>
                     <span class="brand-sub">Cadena de Emisión Independiente &amp; Videoclips</span>
@@ -56,7 +56,7 @@
         <div class="header-tools">
             <div id="user-logged-badge" class="user-session-badge" style="display:none;">
                 <i class="fa-solid fa-shield-halved" style="color:var(--cyber-green);"></i>
-                <span id="header-user-email">usuario@mtv.com</span>
+                <span id="header-user-email">usuario@neontv.com</span>
                 <span id="header-role-badge" class="badge-role">OYENTE</span>
                 <button id="btn-logout" class="btn-logout-icon" title="Cerrar Sesión Segura">
                     <i class="fa-solid fa-right-from-bracket"></i>
@@ -80,7 +80,7 @@
         <aside class="console-sidebar" id="console-sidebar">
             <div class="console-nav">
                 <button class="console-nav-btn active" data-view="mtv-view">
-                    <i class="fa-solid fa-play"></i> MONITOR PRINCIPAL (MTV)
+                    <i class="fa-solid fa-play"></i> MONITOR PRINCIPAL (NEON TV)
                 </button>
                 <button class="console-nav-btn" data-view="stations-view">
                     <i class="fa-solid fa-tower-cell"></i> PARRILLA DE ESTACIONES
@@ -130,21 +130,24 @@
                     <i class="fa-solid fa-tv"></i> MODO RETRO CRT
                 </button>
             </div>
+            <p class="privacy-note">
+                <i class="fa-solid fa-user-shield"></i> Por seguridad registramos la IP y el navegador de las visitas y de los eventos de seguridad (inicios de sesión, subidas). Solo la administración puede verlos y se eliminan a los 90 días.
+            </p>
         </aside>
 
         <!-- MAIN DISPLAY STAGE -->
         <main class="console-main">
 
-            <!-- 1. VISTA MONITOR PRINCIPAL MTV BROADCAST -->
+            <!-- 1. VISTA MONITOR PRINCIPAL NEON TV BROADCAST -->
             <section id="mtv-view" class="view-section active">
                 <div class="tv-stage-wrapper" id="mtv-screen-container">
 
                     <!-- FILTRO RETRO CRT -->
                     <div class="crt-overlay" id="crt-overlay"></div>
 
-                    <!-- LOGO AGUA MTV LIVE -->
+                    <!-- LOGO AGUA NEON TV LIVE -->
                     <div class="mtv-watermark">
-                        <div class="watermark-logo">MTV</div>
+                        <div class="watermark-logo">NEON</div>
                         <div class="watermark-live-badge"><i class="fa-solid fa-circle"></i> EN VIVO</div>
                         <div class="watermark-station-name" id="mtv-current-station-name">ESTACIÓN ROCK</div>
                     </div>
@@ -160,13 +163,13 @@
                         </div>
                     </div>
 
-                    <!-- COMPONENTE MTV LOWER-THIRD BANNER -->
+                    <!-- COMPONENTE NEON TV LOWER-THIRD BANNER -->
                     <div class="mtv-lower-third" id="mtv-lower-third">
                         <div class="mtv-lt-banner">
                             <div class="mtv-lt-stripe"></div>
                             <div class="mtv-lt-info">
                                 <div class="mtv-lt-top-tag">
-                                    <span class="lt-tag-channel">MTV MUSIC VIDEO</span>
+                                    <span class="lt-tag-channel">NEON MUSIC VIDEO</span>
                                     <span class="lt-tag-station" id="lt-station">ROCK INDEPENDIENTE</span>
                                 </div>
                                 <h1 class="mtv-lt-song" id="lt-song">NOMBRE DE LA CANCIÓN</h1>
@@ -185,7 +188,7 @@
                         <button class="btn-tool" id="btn-like-song" title="Dar Me Gusta">
                             <i class="fa-regular fa-heart" id="icon-like-heart"></i> <span id="lbl-like-count">0</span>
                         </button>
-                        <button class="btn-tool" id="btn-replay-banner" title="Mostrar ficha MTV en pantalla">
+                        <button class="btn-tool" id="btn-replay-banner" title="Mostrar ficha NEON TV en pantalla">
                             <i class="fa-solid fa-id-card"></i>
                         </button>
                         <button class="btn-tool" id="btn-toggle-media-mode" title="Alternar entre Videoclip y Visualizador Neón">
@@ -197,7 +200,7 @@
                                 <option value="bars">Barras Neón Spectrum</option>
                                 <option value="wave">Osciloscopio Cyber</option>
                                 <option value="particles">Túnel de Partículas</option>
-                                <option value="pulse">Pulsar Circular MTV</option>
+                                <option value="pulse">Pulsar Circular Neón</option>
                             </select>
                         </div>
                         <button class="btn-tool" id="btn-fullscreen" title="Pantalla Completa">
@@ -282,7 +285,7 @@
                 <div class="register-studio-card">
                     <div class="register-header">
                         <span class="badge-new"><i class="fa-solid fa-clapperboard"></i> ESTUDIO DE PUBLICACIÓN SEGURA</span>
-                        <h2>Inscribe a tu Banda y Publica tu Videoclip en MTV</h2>
+                        <h2>Inscribe a tu Banda y Publica tu Videoclip en NEON TV</h2>
                         <p>Los archivos se verifican criptográficamente por cabecera binaria y se almacenan en Supabase Cloud Storage.</p>
                     </div>
 
@@ -384,15 +387,15 @@
                             </div>
                         </div>
 
-                        <!-- LIVE PREVIEW MTV BANNER -->
+                        <!-- LIVE PREVIEW NEON TV BANNER -->
                         <div class="form-preview-box">
-                            <h4>Vista Previa del Banner estilo MTV en Pantalla</h4>
+                            <h4>Vista Previa del Banner estilo NEON TV en Pantalla</h4>
                             <div class="mtv-lower-third preview-static">
                                 <div class="mtv-lt-banner">
                                     <div class="mtv-lt-stripe"></div>
                                     <div class="mtv-lt-info">
                                         <div class="mtv-lt-top-tag">
-                                            <span class="lt-tag-channel">MTV MUSIC VIDEO</span>
+                                            <span class="lt-tag-channel">NEON MUSIC VIDEO</span>
                                             <span class="lt-tag-station" id="prev-station">ESTACIÓN SELECCIONADA</span>
                                         </div>
                                         <h1 class="mtv-lt-song" id="prev-song">TÍTULO DE TU CANCIÓN</h1>
@@ -487,6 +490,9 @@
                         <button type="button" class="admin-tab-btn" data-admin-tab="security">
                             <i class="fa-solid fa-shield-halved"></i> Ciberseguridad &amp; Auditoría
                         </button>
+                        <button type="button" class="admin-tab-btn" data-admin-tab="visits">
+                            <i class="fa-solid fa-location-crosshairs"></i> Visitas &amp; IPs
+                        </button>
                     </div>
 
                     <!-- TAB 1: CONTENIDO Y ESTACIONES -->
@@ -541,7 +547,7 @@
                             </div>
                             <form id="admin-add-station-form" class="admin-inline-form">
                                 <input type="text" id="new-station-id" maxlength="40" placeholder="ID (ej: metal-under)" required>
-                                <input type="text" id="new-station-name" maxlength="80" placeholder="Nombre Estación (ej: MTV Metal)" required>
+                                <input type="text" id="new-station-name" maxlength="80" placeholder="Nombre Estación (ej: Neon Metal)" required>
                                 <input type="text" id="new-station-genre" maxlength="80" placeholder="Género (ej: Heavy Metal)" required>
                                 <input type="text" id="new-station-desc" maxlength="400" placeholder="Descripción corta" required>
                                 <button type="submit" class="btn btn-cyber-primary"><i class="fa-solid fa-plus"></i> CREAR ESTACIÓN</button>
@@ -610,11 +616,42 @@
                                             <th>Fecha / Hora</th>
                                             <th>Evento</th>
                                             <th>Actor</th>
+                                            <th>IP</th>
                                             <th>Objetivo</th>
                                             <th>Detalles</th>
                                         </tr>
                                     </thead>
                                     <tbody id="admin-audit-table-body"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TAB 4: VISITAS E IPs -->
+                    <div id="admin-tab-visits" class="admin-tab-panel">
+                        <div class="admin-card-section">
+                            <div class="admin-section-title">
+                                <h3><i class="fa-solid fa-location-crosshairs"></i> ÚLTIMAS VISITAS A LA WEB</h3>
+                                <button type="button" id="btn-refresh-visits" class="btn btn-sm btn-cyber-outline">
+                                    <i class="fa-solid fa-rotate"></i> Actualizar
+                                </button>
+                            </div>
+                            <h4 class="threat-title"><i class="fa-solid fa-triangle-exclamation"></i> IPs SOSPECHOSAS</h4>
+                            <p class="admin-visits-note"><strong class="threat-legend-high">Rojo = ataque</strong> (inyección SQL, XSS, path traversal, archivo falsificado o fuerza bruta). <strong class="threat-legend-medium">Amarillo = sospechoso</strong> (2-4 logins fallidos, validación bloqueada o acceso con script/bot).</p>
+                            <div id="admin-threat-list" class="threat-list"></div>
+                            <p class="admin-visits-note">Una visita por IP o usuario cada 30 minutos. Las IPs solo las ve el admin y se eliminan automáticamente a los 90 días.</p>
+                            <div class="table-container">
+                                <table class="admin-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Fecha / Hora</th>
+                                            <th>IP</th>
+                                            <th>Usuario</th>
+                                            <th>Navegador</th>
+                                            <th>Página</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="admin-visits-table-body"></tbody>
                                 </table>
                             </div>
                         </div>
@@ -696,7 +733,7 @@
                     <i class="fa-solid fa-right-to-bracket"></i> INGRESAR CON SUPABASE JWT
                 </button>
                 <p class="auth-security-footnote">
-                    <i class="fa-solid fa-shield-halved"></i> Protegido con Supabase Auth (JWT) y bloqueo automático tras 5 intentos fallidos.
+                    <i class="fa-solid fa-shield-halved"></i> Protegido con Supabase Auth (JWT) y bloqueo automático tras 5 intentos fallidos. Los intentos quedan registrados con su IP.
                 </p>
             </form>
 

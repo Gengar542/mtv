@@ -1,7 +1,7 @@
 {
-  "name": "cyber-mtv-station-app",
+  "name": "neon-tv-station-app",
   "version": "3.0.0",
-  "description": "Plataforma Cyber-MTV Broadcast de radio, bandas independientes y videoclips con Supabase Auth, Storage, RLS y ciberseguridad integral.",
+  "description": "Plataforma NEON TV Broadcast de radio, bandas independientes y videoclips con Supabase Auth, Storage, RLS y ciberseguridad integral.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

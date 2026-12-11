@@ -1,5 +1,5 @@
 /* ==========================================================================
-   CYBER-MTV SECURITY GUARD MODULE
+   NEON TV SECURITY GUARD MODULE
    XSS Sanitization, URL Allowlisting, File Magic-Byte Verification,
    Password Policy & Anti-Brute-Force Rate Limiting
    ========================================================================== */
@@ -55,6 +55,43 @@
     function escapeHtml(value) {
         if (value === null || value === undefined) return '';
         return String(value).replace(/[&<>"'`/]/g, char => HTML_ESCAPE_MAP[char]);
+    }
+
+    // ----------------------------------------------------------------------
+    // DETECCIÓN DE INTENTOS DE ATAQUE ESCRITOS EN FORMULARIOS
+    // La app no arma SQL ni HTML con texto, así que esto no "protege": sirve
+    // para registrar y señalar a quien intenta atacar.
+    // ----------------------------------------------------------------------
+    const ATTACK_PATTERNS = [
+        {
+            type: 'sql_injection',
+            label: 'Inyección SQL',
+            regex: /(['"`])\s*(or|and)\s+(['"`]?\w*['"`]?\s*(=|like|<|>)|\d+\s*=\s*\d+|true\b)|\bunion\b[\s\S]{0,20}\bselect\b|;\s*(drop|delete|truncate|alter|insert|update|create|exec)\b|\b(pg_sleep|sleep|benchmark|waitfor\s+delay)\s*\(|\binformation_schema\b|\bpg_catalog\b|\bxp_cmdshell\b|['"`]\s*(--|#|\/\*)|\bselect\b[\s\S]{1,80}\bfrom\b[\s\S]{1,40}\b(users|profiles|auth|pg_\w+)\b/i
+        },
+        {
+            type: 'xss',
+            label: 'XSS (inyección de código)',
+            regex: /<\s*\/?\s*(script|iframe|object|embed|svg|img|body|style|link|meta|base)\b|javascript\s*:|vbscript\s*:|data\s*:\s*text\/html|\bon(error|load|click|mouse\w+|focus|blur|animation\w*)\s*=|document\s*\.\s*(cookie|domain)|\beval\s*\(|\balert\s*\(/i
+        },
+        {
+            type: 'path_traversal',
+            label: 'Path traversal',
+            regex: /\.\.[\/\\]|%2e%2e(%2f|%5c|\/|\\)|\/etc\/(passwd|shadow)|\bwin\.ini\b|\bboot\.ini\b/i
+        }
+    ];
+
+    function detectAttackPattern(value) {
+        if (value === null || value === undefined) return null;
+        const text = String(value).slice(0, 2000);
+        if (text.length < 4) return null;
+        for (const pattern of ATTACK_PATTERNS) {
+            if (pattern.regex.test(text)) return { type: pattern.type, label: pattern.label };
+        }
+        return null;
+    }
+
+    function getAttackLabel(type) {
+        return ATTACK_PATTERNS.find(p => p.type === type)?.label || null;
     }
 
     function sanitizeText(value, maxLength = 200, options = {}) {
@@ -164,6 +201,25 @@
         }
 
         return /^[a-zA-Z0-9_-]{11}$/.test(candidate) ? candidate : null;
+    }
+
+    /**
+     * Clave única de un videoclip para detectar duplicados:
+     * - YouTube: "yt:<ID>" (iguala watch?v=, youtu.be, shorts, embed, &list=, etc.)
+     * - Enlace directo: "url:<host><ruta>" sin parámetros ni mayúsculas en el host.
+     * Debe coincidir con public.song_video_key() en supabase-setup.sql.
+     */
+    function getVideoIdentityKey(rawUrl) {
+        if (!rawUrl || typeof rawUrl !== 'string') return null;
+        const ytId = parseYouTubeVideoId(rawUrl);
+        if (ytId) return `yt:${ytId}`;
+        try {
+            const parsed = new URL(rawUrl.trim());
+            if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+            return `url:${parsed.hostname.toLowerCase()}${parsed.pathname.replace(/\/+$/, '')}`;
+        } catch {
+            return null;
+        }
     }
 
     function getSafeYouTubeEmbedUrl(videoId, options = {}) {
@@ -421,10 +477,13 @@
         validateSafeUrl,
         validateImageSrc,
         parseYouTubeVideoId,
+        getVideoIdentityKey,
         getSafeYouTubeEmbedUrl,
         validatePasswordStrength,
         detectFileSignature,
         validateUploadFile,
+        detectAttackPattern,
+        getAttackLabel,
         LoginBruteForceGuard,
         loginGuard: new LoginBruteForceGuard(),
         canSubmitAction: createActionCooldown(2500)

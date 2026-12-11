@@ -127,6 +127,64 @@ describe('SecurityGuard - Sanitización XSS y URLs', () => {
     });
 });
 
+describe('SecurityGuard - Detección de intentos de ataque', () => {
+    it('reconoce inyección SQL, XSS y path traversal', () => {
+        const casos = {
+            sql_injection: ["x' OR '1'='1", "admin'--", '1; DROP TABLE songs', "' UNION SELECT email FROM profiles --", "'; SELECT pg_sleep(5); --"],
+            xss: ['<script>alert(1)</script>', '<img src=x onerror=alert(1)>', 'javascript:alert(document.cookie)'],
+            path_traversal: ['../../etc/passwd', '%2e%2e%2fwin.ini']
+        };
+        for (const [tipo, textos] of Object.entries(casos)) {
+            for (const texto of textos) {
+                assert.equal(SecurityGuard.detectAttackPattern(texto)?.type, tipo, texto);
+            }
+        }
+    });
+
+    it('no marca textos normales de bandas, canciones o búsquedas', () => {
+        const normales = ['Los Transistores Neón', "Don't Stop Me Now", 'Rock & Roll ... en vivo', 'Synthwave <3 vibes',
+            'Rock and roll or metal? Both = great', 'Select a band from the list', 'https://www.youtube.com/watch?v=0YHJoexs5TU', 'usuario@ejemplo.com'];
+        for (const texto of normales) {
+            assert.equal(SecurityGuard.detectAttackPattern(texto), null, texto);
+        }
+    });
+});
+
+describe('SecurityGuard - Detección de videoclips duplicados', () => {
+    it('reconoce el mismo video de YouTube en cualquier formato de enlace', () => {
+        const variants = [
+            'https://www.youtube.com/watch?v=ba7YbGO2aq4',
+            'https://www.youtube.com/watch?v=ba7YbGO2aq4&list=RDba7YbGO2aq4&start_radio=1',
+            'https://www.youtube.com/watch?list=RDba7YbGO2aq4&v=ba7YbGO2aq4',
+            'https://m.youtube.com/watch?v=ba7YbGO2aq4',
+            'https://youtu.be/ba7YbGO2aq4?si=abc123',
+            'https://www.youtube.com/shorts/ba7YbGO2aq4',
+            'https://www.youtube-nocookie.com/embed/ba7YbGO2aq4?autoplay=1'
+        ];
+        for (const url of variants) {
+            assert.equal(SecurityGuard.getVideoIdentityKey(url), 'yt:ba7YbGO2aq4', url);
+        }
+        assert.notEqual(
+            SecurityGuard.getVideoIdentityKey('https://www.youtube.com/watch?v=0YHJoexs5TU'),
+            SecurityGuard.getVideoIdentityKey('https://www.youtube.com/watch?v=ba7YbGO2aq4')
+        );
+    });
+
+    it('normaliza enlaces directos a MP4 y rechaza valores inválidos', () => {
+        assert.equal(
+            SecurityGuard.getVideoIdentityKey('https://CDN.Example.com/clips/video.mp4?token=1'),
+            SecurityGuard.getVideoIdentityKey('https://cdn.example.com/clips/video.mp4')
+        );
+        assert.notEqual(
+            SecurityGuard.getVideoIdentityKey('https://cdn.example.com/clips/a.mp4'),
+            SecurityGuard.getVideoIdentityKey('https://cdn.example.com/clips/b.mp4')
+        );
+        assert.equal(SecurityGuard.getVideoIdentityKey(''), null);
+        assert.equal(SecurityGuard.getVideoIdentityKey('javascript:alert(1)'), null);
+        assert.equal(SecurityGuard.getVideoIdentityKey(null), null);
+    });
+});
+
 describe('SecurityGuard - Contraseñas, Anti-Fuerza Bruta y Magic Bytes', () => {
     it('rechaza contraseñas débiles y acepta contraseñas fuertes', () => {
         assert.equal(SecurityGuard.validatePasswordStrength('admin').valid, false);
@@ -134,7 +192,7 @@ describe('SecurityGuard - Contraseñas, Anti-Fuerza Bruta y Magic Bytes', () => 
         assert.equal(SecurityGuard.validatePasswordStrength('banda123').valid, false);
         assert.equal(SecurityGuard.validatePasswordStrength('password123').valid, false);
 
-        const strong = SecurityGuard.validatePasswordStrength('CyberMtv2026!');
+        const strong = SecurityGuard.validatePasswordStrength('NeonTv2026!');
         assert.equal(strong.valid, true);
         assert.ok(strong.score >= 4);
     });
@@ -317,19 +375,39 @@ describe('Integridad HTML/JS y Cumplimiento CSP', () => {
         }
     });
 
-    it('supabaseClient.js apunta al proyecto clanvfnkyrfribkoafkm sin exponer secretos privados', () => {
+    it('supabaseClient.js apunta al proyecto oeivazrgsigawccjchkj sin exponer secretos privados', () => {
         const clientJs = fs.readFileSync(path.join(projectRoot, 'js/supabaseClient.js'), 'utf8');
-        assert.ok(clientJs.includes('https://clanvfnkyrfribkoafkm.supabase.co'));
-        assert.ok(clientJs.includes('sb_publishable_PCnd3P37NqCR6T9FxCJJyw_8_C62mM3'));
+        assert.ok(clientJs.includes('https://oeivazrgsigawccjchkj.supabase.co'));
+        assert.ok(clientJs.includes('sb_publishable_sLHL_Xv83OXpXci-24HIOA_eml8xAFr'));
         assert.equal(clientJs.includes('service_role'), false);
         assert.equal(clientJs.includes('postgresql://'), false);
 
         const rootSql = fs.readFileSync(path.join(projectRoot, 'supabase-setup.sql'), 'utf8');
-        const migrationSql = fs.readFileSync(
-            path.join(projectRoot, 'supabase/migrations/20261112000000_cyber_mtv_v3_security.sql'),
-            'utf8'
-        );
+        // supabase-setup.sql = todas las migraciones en orden (para instalar de una vez en el SQL Editor)
+        const migrationsDir = path.join(projectRoot, 'supabase/migrations');
+        const migrationSql = fs.readdirSync(migrationsDir)
+            .filter(f => f.endsWith('.sql'))
+            .sort()
+            .map(f => fs.readFileSync(path.join(migrationsDir, f), 'utf8'))
+            .join('\n');
         assert.equal(migrationSql, rootSql);
+        assert.ok(rootSql.includes('CREATE UNIQUE INDEX IF NOT EXISTS songs_unique_video_key_idx'));
+
+        // Endurecimiento: correo inmutable, límites anti-abuso y sin listado público de Storage
+        assert.ok(rootSql.includes('NEW.email := COALESCE((SELECT u.email FROM auth.users u WHERE u.id = OLD.id), OLD.email)'));
+        assert.ok(rootSql.includes("public.rate_limit_allow('play:any', 60, INTERVAL '1 hour')"));
+        assert.ok(rootSql.includes("public.rate_limit_allow('audit:anon', 20, INTERVAL '10 minutes')"));
+        assert.ok(rootSql.includes('REVOKE ALL ON FUNCTION public.rate_limit_allow(TEXT, INT, INTERVAL) FROM PUBLIC, anon, authenticated'));
+        const lastPublicListing = rootSql.lastIndexOf('CREATE POLICY "Lectura publica media MTV"');
+        const dropPublicListing = rootSql.lastIndexOf('DROP POLICY IF EXISTS "Lectura publica media MTV"');
+        assert.ok(dropPublicListing > lastPublicListing, 'la política de listado público debe quedar eliminada al final');
+        // Registro de IPs: solo admin las lee, visitas limitadas y retención de 90 días
+        assert.ok(rootSql.includes('CREATE TRIGGER trg_stamp_audit_request_info'));
+        assert.ok(rootSql.includes('REVOKE ALL ON public.site_visits FROM anon'));
+        assert.ok(rootSql.includes('USING (public.is_admin())'));
+        assert.ok(rootSql.includes("public.rate_limit_allow('visit', 1, INTERVAL '30 minutes')"));
+        assert.ok(rootSql.includes("WHERE created_at < now() - INTERVAL '90 days'"));
+        assert.ok(rootSql.includes('REVOKE ALL ON FUNCTION public.request_client_ip() FROM PUBLIC, anon, authenticated'));
         assert.ok(rootSql.includes('ALTER COLUMN audio_url DROP NOT NULL'));
         assert.ok(rootSql.includes("'band-4'"));
         assert.ok(rootSql.includes("'song-4'"));

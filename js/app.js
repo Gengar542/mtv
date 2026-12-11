@@ -1,5 +1,5 @@
 /* ==========================================================================
-   MAIN APPLICATION SPA CONTROLLER (SECURE CYBER-MTV BROADCAST v3)
+   MAIN APPLICATION SPA CONTROLLER (SECURE NEON TV BROADCAST v3)
    ========================================================================== */
 
 class App {
@@ -20,6 +20,9 @@ class App {
             await this.db.init();
             await this.auth.init();
 
+            // Registro de visita (no bloqueante; la IP la obtiene Supabase en el servidor)
+            this.db.logSiteVisit();
+
             this.visualizer = new MTVVisualizer('visualizer-canvas', document.getElementById('audio-engine'));
             this.player = new MTVPlayer(this.db, this.visualizer);
             this.bandModule = new BandRegistrationModule(this.db, this.player);
@@ -29,6 +32,7 @@ class App {
             this.initAuthUI();
             this.initModals();
             this.initGlobalSearch();
+            this.initAttackDetection();
             this.initDirectoryFilters();
             this.initLikeButton();
             this.initLiveClock();
@@ -68,7 +72,7 @@ class App {
                 await this.player.loadStation(startStation.id, null, false);
             }
 
-            console.log('Cyber-MTV Secure Broadcast Platform v3.0 Ready.');
+            console.log('Neon TV Secure Broadcast Platform v3.0 Ready.');
         } catch (e) {
             console.error('Error al inicializar la plataforma:', e);
             this.showToast('Error al iniciar algunos módulos. Revisa la consola.', 'error');
@@ -317,6 +321,38 @@ class App {
     // ----------------------------------------------------------------------
     // BÚSQUEDA Y FILTROS DEL DIRECTORIO (ANTI-XSS)
     // ----------------------------------------------------------------------
+    initAttackDetection() {
+        this.reportedAttacks = new Set();
+        // Revisa cada formulario al enviarse (login, registro, bandas, estaciones...)
+        document.addEventListener('submit', (e) => {
+            const form = e.target;
+            if (!(form instanceof HTMLFormElement)) return;
+            form.querySelectorAll('input, textarea').forEach(field => {
+                if (['file', 'checkbox', 'radio', 'hidden', 'submit', 'button'].includes(field.type)) return;
+                this.reportAttackAttempt(field.value, field.id || field.name || form.id || 'formulario', field.type === 'password');
+            });
+        }, true);
+    }
+
+    /**
+     * Si el texto parece un intento de ataque, lo deja en la auditoría (con la IP,
+     * que agrega Supabase). Una vez por tipo y campo en cada visita.
+     * Nunca guarda el contenido de un campo de contraseña.
+     */
+    reportAttackAttempt(value, fieldName, isSecret = false) {
+        const attack = SecurityGuard.detectAttackPattern(value);
+        if (!attack) return null;
+
+        const key = `${attack.type}:${fieldName}`;
+        if (this.reportedAttacks?.has(key)) return attack;
+        this.reportedAttacks?.add(key);
+
+        const details = { attack: attack.type, field: String(fieldName).slice(0, 60) };
+        if (!isSecret) details.sample = String(value).slice(0, 120);
+        this.auth.logSecurityEvent('VALIDATION_BLOCKED', 'input', details.field, details);
+        return attack;
+    }
+
     initGlobalSearch() {
         const searchInput = document.getElementById('global-search-input');
         const clearBtn = document.getElementById('btn-clear-search');
@@ -327,6 +363,7 @@ class App {
             if (clearBtn) clearBtn.style.display = rawVal.trim() ? 'inline-flex' : 'none';
             if (this.searchDebounceTimer) clearTimeout(this.searchDebounceTimer);
             this.searchDebounceTimer = setTimeout(() => {
+                this.reportAttackAttempt(rawVal, 'global-search-input');
                 const query = SecurityGuard.sanitizeText(rawVal, 80).toLowerCase();
                 if (query) {
                     this.switchView('bands-view');
@@ -686,7 +723,7 @@ class App {
 
                 const chBadge = document.createElement('span');
                 chBadge.className = 'ch-badge';
-                chBadge.textContent = `CH-0${idx + 1}`;
+                chBadge.textContent = `CH-${String(idx + 1).padStart(2, '0')}`;
 
                 chBtn.append(nameSpan, chBadge);
                 chBtn.addEventListener('click', () => {
@@ -779,7 +816,7 @@ class App {
             bioP.style.color = 'var(--text-dim)';
             bioP.style.marginBottom = '12px';
             bioP.style.lineHeight = '1.4';
-            bioP.textContent = band.bio || 'Banda independiente en la red de videoclips Cyber-MTV.';
+            bioP.textContent = band.bio || 'Banda independiente en la red de videoclips Neon TV.';
 
             const tracksSection = document.createElement('div');
             tracksSection.style.marginTop = 'auto';
@@ -1020,10 +1057,12 @@ class App {
 
                 if (target === 'users') this.renderAdminUsers();
                 if (target === 'security') this.renderSecurityCenter();
+                if (target === 'visits') this.renderSiteVisits();
             });
         });
 
         document.getElementById('btn-refresh-audit')?.addEventListener('click', () => this.renderSecurityCenter());
+        document.getElementById('btn-refresh-visits')?.addEventListener('click', () => this.renderSiteVisits());
 
         const adminForm = document.getElementById('admin-add-station-form');
         adminForm?.addEventListener('submit', async (e) => {
@@ -1412,12 +1451,12 @@ class App {
         const auditBody = document.getElementById('admin-audit-table-body');
         if (!auditBody) return;
 
-        auditBody.innerHTML = '<tr><td colspan="5">Consultando registros inmutables de auditoría...</td></tr>';
+        auditBody.innerHTML = '<tr><td colspan="6">Consultando registros inmutables de auditoría...</td></tr>';
         try {
             const logs = await this.db.getAuditLogs(60);
             auditBody.innerHTML = '';
             if (logs.length === 0) {
-                auditBody.innerHTML = '<tr><td colspan="5">Sin eventos registrados aún.</td></tr>';
+                auditBody.innerHTML = '<tr><td colspan="6">Sin eventos registrados aún.</td></tr>';
                 return;
             }
 
@@ -1438,6 +1477,11 @@ class App {
                 const tdActor = document.createElement('td');
                 tdActor.textContent = log.actor_email || 'Sistema / Anónimo';
 
+                const tdIp = document.createElement('td');
+                tdIp.style.fontFamily = 'var(--font-mono)';
+                tdIp.textContent = log.ip_address || '-';
+                if (log.user_agent) tdIp.title = log.user_agent;
+
                 const tdTarget = document.createElement('td');
                 tdTarget.style.fontFamily = 'var(--font-mono)';
                 tdTarget.textContent = log.target_type ? `${log.target_type}${log.target_id ? `:${log.target_id}` : ''}` : '-';
@@ -1447,11 +1491,183 @@ class App {
                 tdDetails.style.fontSize = '0.75rem';
                 tdDetails.textContent = log.details ? JSON.stringify(log.details) : '{}';
 
-                tr.append(tdTime, tdAction, tdActor, tdTarget, tdDetails);
+                tr.append(tdTime, tdAction, tdActor, tdIp, tdTarget, tdDetails);
                 auditBody.appendChild(tr);
             });
         } catch (err) {
-            auditBody.innerHTML = `<tr><td colspan="5">${SecurityGuard.escapeHtml(err.message)}</td></tr>`;
+            auditBody.innerHTML = `<tr><td colspan="6">${SecurityGuard.escapeHtml(err.message)}</td></tr>`;
+        }
+    }
+
+    describeUserAgent(ua) {
+        if (!ua) return '-';
+        const browser = /Edg\//.test(ua) ? 'Edge' : /OPR\/|Opera/.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox'
+            : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : /curl|python|node|bot|spider|crawl/i.test(ua) ? 'Bot / script' : 'Otro';
+        const os = /Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS'
+            : /Mac OS X/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : '';
+        return os ? `${browser} · ${os}` : browser;
+    }
+
+    /**
+     * Junta auditoría y visitas por IP y decide si la IP está atacando (rojo)
+     * o se comporta de forma sospechosa (amarillo).
+     */
+    buildThreatMap(logs, visits) {
+        const map = new Map();
+        const entry = (ip) => {
+            if (!map.has(ip)) map.set(ip, { ip, level: 0, reasons: new Map(), failedLogins: 0, lastSeen: null, emails: new Set() });
+            return map.get(ip);
+        };
+        const flag = (e, level, reason) => {
+            e.level = Math.max(e.level, level);
+            e.reasons.set(reason, (e.reasons.get(reason) || 0) + 1);
+        };
+        const touch = (e, at) => {
+            if (at && (!e.lastSeen || at > e.lastSeen)) e.lastSeen = at;
+        };
+
+        (logs || []).forEach(log => {
+            if (!log.ip_address) return;
+            const d = log.details || {};
+            let e;
+            if (log.action === 'VALIDATION_BLOCKED' && d.attack) {
+                e = entry(log.ip_address);
+                flag(e, 2, SecurityGuard.getAttackLabel(d.attack) || 'Intento de ataque');
+            } else if (log.action === 'VALIDATION_BLOCKED' && log.target_type === 'storage') {
+                e = entry(log.ip_address);
+                flag(e, 2, 'Archivo falsificado / malicioso');
+            } else if (log.action === 'VALIDATION_BLOCKED') {
+                e = entry(log.ip_address);
+                flag(e, 1, 'Validación bloqueada');
+            } else if (log.action === 'LOGIN_LOCKOUT') {
+                e = entry(log.ip_address);
+                flag(e, 2, 'Fuerza bruta (bloqueo de login)');
+            } else if (log.action === 'LOGIN_FAILED') {
+                e = entry(log.ip_address);
+                e.failedLogins++;
+            } else {
+                return;
+            }
+            if (log.actor_email) e.emails.add(log.actor_email);
+            touch(e, log.created_at);
+        });
+
+        map.forEach(e => {
+            if (e.failedLogins >= 5) flag(e, 2, `Fuerza bruta (${e.failedLogins} logins fallidos)`);
+            else if (e.failedLogins >= 2) flag(e, 1, `${e.failedLogins} logins fallidos`);
+        });
+
+        (visits || []).forEach(v => {
+            if (!v.ip_address) return;
+            if (this.describeUserAgent(v.user_agent) === 'Bot / script') {
+                const e = entry(v.ip_address);
+                if (!e.reasons.has('Acceso con script / bot')) flag(e, 1, 'Acceso con script / bot');
+                touch(e, v.created_at);
+            }
+        });
+
+        map.forEach((e, ip) => { if (e.level === 0) map.delete(ip); });
+        return map;
+    }
+
+    renderThreatSummary(threats) {
+        const box = document.getElementById('admin-threat-list');
+        if (!box) return;
+        box.innerHTML = '';
+
+        const list = [...threats.values()].sort((a, b) => b.level - a.level || String(b.lastSeen).localeCompare(String(a.lastSeen)));
+        if (list.length === 0) {
+            const ok = document.createElement('p');
+            ok.className = 'threat-empty';
+            ok.textContent = 'Sin IPs sospechosas detectadas.';
+            box.appendChild(ok);
+            return;
+        }
+
+        list.forEach(t => {
+            const card = document.createElement('div');
+            card.className = `threat-card ${t.level >= 2 ? 'threat-high' : 'threat-medium'}`;
+
+            const head = document.createElement('div');
+            head.className = 'threat-card-head';
+            const ip = document.createElement('span');
+            ip.className = 'threat-ip';
+            ip.textContent = t.ip;
+            const tag = document.createElement('span');
+            tag.className = 'threat-tag';
+            tag.textContent = t.level >= 2 ? 'ATAQUE' : 'SOSPECHOSO';
+            head.append(ip, tag);
+
+            const reasons = document.createElement('p');
+            reasons.className = 'threat-reasons';
+            reasons.textContent = [...t.reasons.entries()]
+                .map(([r, n]) => (n > 1 ? `${r} ×${n}` : r))
+                .join(' · ');
+
+            const meta = document.createElement('p');
+            meta.className = 'threat-meta';
+            const who = [...t.emails].slice(0, 2).join(', ');
+            meta.textContent = `Último: ${t.lastSeen ? new Date(t.lastSeen).toLocaleString('es-ES') : '-'}${who ? ` · ${who}` : ''}`;
+
+            card.append(head, reasons, meta);
+            box.appendChild(card);
+        });
+    }
+
+    async renderSiteVisits() {
+        const body = document.getElementById('admin-visits-table-body');
+        if (!body || !this.auth.isAdmin()) return;
+
+        body.innerHTML = '<tr><td colspan="5">Consultando visitas...</td></tr>';
+        try {
+            const [visits, logs] = await Promise.all([
+                this.db.getSiteVisits(300),
+                this.db.getAuditLogs(500).catch(() => [])
+            ]);
+            const threats = this.buildThreatMap(logs, visits);
+            this.renderThreatSummary(threats);
+            body.innerHTML = '';
+            if (visits.length === 0) {
+                body.innerHTML = '<tr><td colspan="5">Sin visitas registradas aún.</td></tr>';
+                return;
+            }
+
+            visits.forEach(v => {
+                const tr = document.createElement('tr');
+
+                const tdTime = document.createElement('td');
+                tdTime.style.fontFamily = 'var(--font-mono)';
+                tdTime.textContent = new Date(v.created_at).toLocaleString('es-ES');
+
+                const tdIp = document.createElement('td');
+                tdIp.style.fontFamily = 'var(--font-mono)';
+                tdIp.textContent = v.ip_address || '-';
+                const threat = v.ip_address ? threats.get(v.ip_address) : null;
+                if (threat) {
+                    tr.className = threat.level >= 2 ? 'threat-row-high' : 'threat-row-medium';
+                    const pill = document.createElement('span');
+                    pill.className = 'threat-pill';
+                    pill.textContent = threat.level >= 2 ? 'ATAQUE' : 'SOSPECHOSO';
+                    pill.title = [...threat.reasons.keys()].join(' · ');
+                    tdIp.append(' ', pill);
+                }
+
+                const tdUser = document.createElement('td');
+                tdUser.textContent = v.user_email || 'Anónimo';
+
+                const tdUa = document.createElement('td');
+                tdUa.textContent = this.describeUserAgent(v.user_agent);
+                if (v.user_agent) tdUa.title = v.user_agent;
+
+                const tdPath = document.createElement('td');
+                tdPath.style.fontFamily = 'var(--font-mono)';
+                tdPath.textContent = v.path || '/';
+
+                tr.append(tdTime, tdIp, tdUser, tdUa, tdPath);
+                body.appendChild(tr);
+            });
+        } catch (err) {
+            body.innerHTML = `<tr><td colspan="5">${SecurityGuard.escapeHtml(err.message)}</td></tr>`;
         }
     }
 

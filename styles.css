@@ -1,5 +1,5 @@
 /* ==========================================================================
-   CYBER-STUDIO MTV BROADCAST SYSTEM - UNIQUE DESIGN SYSTEM (V2)
+   NEON TV BROADCAST SYSTEM - UNIQUE DESIGN SYSTEM (V2)
    ========================================================================== */
 
 :root {
@@ -513,7 +513,7 @@ body {
 }
 
 /* ==========================================================================
-   3. MTV STAGE MONITOR
+   3. NEON TV STAGE MONITOR
    ========================================================================== */
 .tv-stage-wrapper {
     width: 100%;
@@ -2211,6 +2211,128 @@ body {
 .confirm-modal-card {
     max-width: 420px;
 }
+
+.privacy-note,
+.admin-visits-note {
+    font-size: 0.68rem;
+    line-height: 1.45;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+}
+
+.privacy-note {
+    margin: 14px 4px 0;
+    opacity: 0.85;
+}
+
+.admin-visits-note {
+    margin: 0 0 12px;
+}
+
+/* IPs sospechosas / atacantes */
+.threat-title {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    letter-spacing: 1px;
+    color: #ff4d6d;
+    margin: 0 0 6px;
+}
+
+.threat-legend-high { color: #ff4d6d; }
+.threat-legend-medium { color: #ffc94d; }
+
+.threat-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 10px;
+    margin-bottom: 18px;
+}
+
+.threat-empty {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: #3dffb0;
+    margin: 0;
+}
+
+.threat-card {
+    border-radius: 8px;
+    padding: 10px 12px;
+    border: 1px solid;
+    font-family: var(--font-mono);
+}
+
+.threat-card.threat-high {
+    border-color: #ff2a55;
+    background: rgba(255, 42, 85, 0.12);
+    box-shadow: 0 0 12px rgba(255, 42, 85, 0.25);
+}
+
+.threat-card.threat-medium {
+    border-color: #ffc94d;
+    background: rgba(255, 201, 77, 0.08);
+}
+
+.threat-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+
+.threat-ip {
+    font-weight: 700;
+    font-size: 0.85rem;
+}
+
+.threat-high .threat-ip,
+.threat-high .threat-tag { color: #ff4d6d; }
+.threat-medium .threat-ip,
+.threat-medium .threat-tag { color: #ffc94d; }
+
+.threat-tag {
+    font-size: 0.65rem;
+    letter-spacing: 1px;
+    font-weight: 700;
+}
+
+.threat-reasons {
+    margin: 6px 0 2px;
+    font-size: 0.72rem;
+}
+
+.threat-meta {
+    margin: 0;
+    font-size: 0.65rem;
+    color: var(--text-muted);
+}
+
+.admin-table tr.threat-row-high td {
+    background: rgba(255, 42, 85, 0.14);
+    color: #ff8fa3;
+}
+
+.admin-table tr.threat-row-high td:first-child { box-shadow: inset 3px 0 0 #ff2a55; }
+
+.admin-table tr.threat-row-medium td {
+    background: rgba(255, 201, 77, 0.08);
+}
+
+.admin-table tr.threat-row-medium td:first-child { box-shadow: inset 3px 0 0 #ffc94d; }
+
+.threat-pill {
+    display: inline-block;
+    font-size: 0.6rem;
+    font-weight: 700;
+    letter-spacing: 1px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    margin-left: 4px;
+    vertical-align: middle;
+}
+
+.threat-row-high .threat-pill { background: #ff2a55; color: #fff; }
+.threat-row-medium .threat-pill { background: #ffc94d; color: #111; }
 
 .confirm-modal-actions {
     display: flex;

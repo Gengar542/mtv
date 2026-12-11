@@ -1,5 +1,5 @@
 -- ==========================================================================
--- CYBER-MTV BROADCAST PLATFORM v3.0 — SUPABASE SECURITY & SCHEMA UPGRADE
+-- NEON TV BROADCAST PLATFORM v3.0 — SUPABASE SECURITY & SCHEMA UPGRADE
 -- ==========================================================================
 -- INSTRUCCIONES DE INSTALACIÓN (Supabase Dashboard > SQL Editor > New Query):
 -- 1. Pega y ejecuta este script completo (es idempotente: sirve tanto para
@@ -383,7 +383,7 @@ BEGIN
     ));
     v_display_name := left(regexp_replace(v_display_name, '[[:cntrl:]]', '', 'g'), 80);
     IF char_length(v_display_name) < 2 THEN
-        v_display_name := 'Usuario MTV';
+        v_display_name := 'Usuario Neon';
     END IF;
 
     INSERT INTO public.profiles (id, email, display_name, role)
@@ -815,7 +815,7 @@ CREATE INDEX IF NOT EXISTS idx_songs_owner_id ON public.songs(owner_id);
 CREATE INDEX IF NOT EXISTS idx_audit_created_at ON public.security_audit_logs(created_at DESC);
 
 INSERT INTO public.stations (id, name, genre, description, cover) VALUES
-('rock-indie', 'MTV Rock Independiente', 'Indie Rock / Post-Punk', 'Videoclips en vivo, riffs distorsionados y rock garajero independiente.', 'https://images.unsplash.com/photo-1498038432885-c6f3f1b912ee?w=600&q=80'),
+('rock-indie', 'Neon Rock Independiente', 'Indie Rock / Post-Punk', 'Videoclips en vivo, riffs distorsionados y rock garajero independiente.', 'https://images.unsplash.com/photo-1498038432885-c6f3f1b912ee?w=600&q=80'),
 ('synthwave-cyber', 'Synthwave & Cyberpunk TV', 'Synthwave / Retro Electro', 'Videoclips con estética ochentera, luces de neón y carreras de autos futuristas.', 'https://images.unsplash.com/photo-1508700115892-45ecd05ae2ad?w=600&q=80'),
 ('pop-latino-indie', 'Pop Alternativo & Funk', 'Indie Pop / Funk', 'Videoclips llenos de color, ritmos bañados por el sol y grooves bailables.', 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&q=80')
 ON CONFLICT (id) DO NOTHING;
@@ -848,3 +848,541 @@ FROM auth.users
 WHERE id = '632eb19f-f9ff-4353-a0ac-c3f92f016e4d'
 ON CONFLICT (id) DO UPDATE
 SET role = 'admin', is_active = true;
+
+-- --------------------------------------------------------------------------
+-- 11. VIDEOCLIPS ÚNICOS: UN MISMO VIDEO NO PUEDE REPETIRSE EN NINGUNA ESTACIÓN
+-- --------------------------------------------------------------------------
+-- Clave de identidad del videoclip (debe coincidir con SecurityGuard.getVideoIdentityKey):
+--   YouTube  -> 'yt:<ID de 11 caracteres>' (iguala watch?v=, youtu.be, shorts, embed, &list=...)
+--   Directo  -> 'url:<host><ruta>' sin parámetros ni barra final
+CREATE OR REPLACE FUNCTION public.song_video_key(p_url TEXT)
+RETURNS TEXT
+LANGUAGE plpgsql
+IMMUTABLE
+AS $$
+DECLARE
+    v_url  TEXT := btrim(COALESCE(p_url, ''));
+    v_host TEXT;
+    v_path TEXT;
+    v_id   TEXT;
+BEGIN
+    IF v_url = '' THEN
+        RETURN NULL;
+    END IF;
+
+    v_host := lower(substring(v_url FROM '^[A-Za-z]+://([^/?#:]+)'));
+    IF v_host IS NULL THEN
+        RETURN NULL;
+    END IF;
+    v_path := COALESCE(substring(v_url FROM '^[A-Za-z]+://[^/?#]+(/[^?#]*)'), '');
+
+    IF v_host IN ('youtube.com', 'www.youtube.com', 'm.youtube.com', 'www.youtube-nocookie.com') THEN
+        IF v_path = '/watch' THEN
+            v_id := substring(v_url FROM '[?&]v=([A-Za-z0-9_-]{11})(?:[&#]|$)');
+        ELSIF v_path ~ '^/(embed|shorts)/' THEN
+            v_id := substring(v_path FROM '^/(?:embed|shorts)/([A-Za-z0-9_-]{11})(?:/|$)');
+        END IF;
+    ELSIF v_host = 'youtu.be' THEN
+        v_id := substring(v_path FROM '^/([A-Za-z0-9_-]{11})(?:/|$)');
+    END IF;
+
+    IF v_id IS NOT NULL THEN
+        RETURN 'yt:' || v_id;
+    END IF;
+    RETURN 'url:' || v_host || regexp_replace(v_path, '/+$', '');
+END;
+$$;
+
+-- Mensaje claro cuando se intenta repetir un videoclip (ve todas las filas, incluso ocultas)
+CREATE OR REPLACE FUNCTION public.prevent_duplicate_song_video()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_key     TEXT;
+    v_title   TEXT;
+    v_station TEXT;
+BEGIN
+    v_key := public.song_video_key(NEW.video_url);
+    IF v_key IS NULL THEN
+        RETURN NEW;
+    END IF;
+
+    SELECT s.title, COALESCE(st.name, s.station_id)
+    INTO v_title, v_station
+    FROM public.songs s
+    LEFT JOIN public.stations st ON st.id = s.station_id
+    WHERE public.song_video_key(s.video_url) = v_key
+      AND s.id <> NEW.id
+    LIMIT 1;
+
+    IF FOUND THEN
+        RAISE EXCEPTION 'Este videoclip ya está publicado: "%" en la estación "%". No se puede repetir en ninguna estación.', v_title, v_station
+            USING ERRCODE = 'unique_violation';
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_songs_unique_video ON public.songs;
+CREATE TRIGGER trg_songs_unique_video
+    BEFORE INSERT OR UPDATE OF video_url ON public.songs
+    FOR EACH ROW EXECUTE FUNCTION public.prevent_duplicate_song_video();
+
+-- Respaldo a prueba de envíos simultáneos (y acelera la búsqueda)
+CREATE UNIQUE INDEX IF NOT EXISTS songs_unique_video_key_idx
+    ON public.songs (public.song_video_key(video_url))
+    WHERE video_url IS NOT NULL;
+
+-- Consulta previa desde la app (antes de subir archivos): solo usuarios autenticados
+CREATE OR REPLACE FUNCTION public.find_song_by_video_key(p_video_url TEXT)
+RETURNS TABLE (title TEXT, band_name TEXT, station_name TEXT)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT s.title, s.band_name, COALESCE(st.name, s.station_id)
+    FROM public.songs s
+    LEFT JOIN public.stations st ON st.id = s.station_id
+    WHERE public.song_video_key(p_video_url) IS NOT NULL
+      AND public.song_video_key(s.video_url) = public.song_video_key(p_video_url)
+    LIMIT 1;
+$$;
+
+REVOKE ALL ON FUNCTION public.find_song_by_video_key(TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.find_song_by_video_key(TEXT) FROM anon;
+GRANT EXECUTE ON FUNCTION public.find_song_by_video_key(TEXT) TO authenticated;
+
+-- --------------------------------------------------------------------------
+-- 12. ENDURECIMIENTO DE SEGURIDAD: CORREO INMUTABLE Y LÍMITES ANTI-ABUSO
+-- --------------------------------------------------------------------------
+
+-- 12.1 El correo del perfil siempre es el real de la cuenta (auth.users)
+--      Evita suplantar correos en el panel/auditoría y que un
+--      "UPDATE ... WHERE email = '...'" promueva a la persona equivocada.
+CREATE OR REPLACE FUNCTION public.protect_profile_role_change()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_caller UUID := auth.uid();
+BEGIN
+    -- Permitir cambios de rol/estado desde SQL Editor (v_caller IS NULL) o por un Admin real
+    IF v_caller IS NOT NULL AND NOT public.is_admin() THEN
+        IF NEW.role IS DISTINCT FROM OLD.role OR NEW.is_active IS DISTINCT FROM OLD.is_active THEN
+            RAISE EXCEPTION 'Acceso denegado: no puedes modificar tu rol ni estado de cuenta';
+        END IF;
+    END IF;
+
+    -- Campos que nadie puede alterar desde la API
+    NEW.id := OLD.id;
+    NEW.created_at := OLD.created_at;
+    NEW.email := COALESCE((SELECT u.email FROM auth.users u WHERE u.id = OLD.id), OLD.email);
+
+    NEW.display_name := left(btrim(regexp_replace(COALESCE(NEW.display_name, OLD.display_name), '[[:cntrl:]]', '', 'g')), 80);
+    NEW.updated_at := timezone('utc', now());
+
+    IF NEW.role IS DISTINCT FROM OLD.role THEN
+        INSERT INTO public.security_audit_logs (actor_id, actor_email, action, target_type, target_id, details)
+        VALUES (
+            v_caller,
+            (SELECT email FROM public.profiles WHERE id = v_caller),
+            'ROLE_CHANGED',
+            'profile',
+            NEW.id::TEXT,
+            jsonb_build_object('old_role', OLD.role, 'new_role', NEW.role, 'target_email', NEW.email)
+        );
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+-- Si el usuario cambia su correo en Supabase Auth, el perfil se actualiza solo
+CREATE OR REPLACE FUNCTION public.sync_profile_email()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    UPDATE public.profiles
+    SET email = COALESCE(NEW.email, '')
+    WHERE id = NEW.id
+      AND email IS DISTINCT FROM COALESCE(NEW.email, '');
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS on_auth_user_email_changed ON auth.users;
+CREATE TRIGGER on_auth_user_email_changed
+    AFTER UPDATE OF email ON auth.users
+    FOR EACH ROW EXECUTE FUNCTION public.sync_profile_email();
+
+-- Corregir cualquier correo ya alterado
+UPDATE public.profiles p
+SET email = COALESCE(u.email, '')
+FROM auth.users u
+WHERE u.id = p.id
+  AND p.email IS DISTINCT FROM COALESCE(u.email, '');
+
+-- 12.2 Limitador de frecuencia por usuario (o por IP si es anónimo)
+CREATE TABLE IF NOT EXISTS public.rate_limit_hits (
+    id BIGSERIAL PRIMARY KEY,
+    bucket TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_rate_limit_hits_lookup
+    ON public.rate_limit_hits (bucket, fingerprint, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_rate_limit_hits_created
+    ON public.rate_limit_hits (created_at);
+
+ALTER TABLE public.rate_limit_hits ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.rate_limit_hits FROM anon, authenticated;
+
+-- Identifica a quien llama: su ID si inició sesión; si no, un hash de su IP
+CREATE OR REPLACE FUNCTION public.request_fingerprint()
+RETURNS TEXT
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_uid UUID := auth.uid();
+    v_headers JSON;
+    v_ip TEXT;
+BEGIN
+    IF v_uid IS NOT NULL THEN
+        RETURN 'u:' || v_uid::TEXT;
+    END IF;
+
+    BEGIN
+        v_headers := NULLIF(current_setting('request.headers', true), '')::JSON;
+    EXCEPTION WHEN OTHERS THEN
+        v_headers := NULL;
+    END;
+
+    v_ip := COALESCE(
+        NULLIF(v_headers->>'cf-connecting-ip', ''),
+        NULLIF(v_headers->>'x-real-ip', ''),
+        NULLIF(btrim(split_part(COALESCE(v_headers->>'x-forwarded-for', ''), ',', 1)), '')
+    );
+
+    IF v_ip IS NULL THEN
+        RETURN 'ip:desconocida';
+    END IF;
+    RETURN 'ip:' || md5(v_ip);
+END;
+$$;
+
+-- Devuelve true y registra el intento si está dentro del límite; false si lo excede
+CREATE OR REPLACE FUNCTION public.rate_limit_allow(p_bucket TEXT, p_max INT, p_window INTERVAL)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_fp TEXT := public.request_fingerprint();
+    v_hits INT;
+BEGIN
+    -- Limpieza ocasional de registros viejos
+    IF random() < 0.01 THEN
+        DELETE FROM public.rate_limit_hits WHERE created_at < now() - INTERVAL '1 day';
+    END IF;
+
+    SELECT COUNT(*) INTO v_hits
+    FROM public.rate_limit_hits
+    WHERE bucket = p_bucket
+      AND fingerprint = v_fp
+      AND created_at > now() - p_window;
+
+    IF v_hits >= p_max THEN
+        RETURN false;
+    END IF;
+
+    INSERT INTO public.rate_limit_hits (bucket, fingerprint) VALUES (left(p_bucket, 120), v_fp);
+    RETURN true;
+END;
+$$;
+
+-- Solo de uso interno (no invocables desde la API)
+REVOKE ALL ON FUNCTION public.request_fingerprint() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.rate_limit_allow(TEXT, INT, INTERVAL) FROM PUBLIC, anon, authenticated;
+
+-- 12.3 Reproducciones: 1 por canción cada 5 min y máx. 60 por hora por oyente
+CREATE OR REPLACE FUNCTION public.increment_song_play(p_song_id TEXT)
+RETURNS INT
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_current INT;
+    new_count INT;
+BEGIN
+    SELECT plays_count INTO v_current
+    FROM public.songs
+    WHERE id = p_song_id AND status = 'approved';
+
+    IF NOT FOUND THEN
+        RETURN 0;
+    END IF;
+
+    IF NOT public.rate_limit_allow('play:any', 60, INTERVAL '1 hour')
+       OR NOT public.rate_limit_allow('play:' || left(p_song_id, 80), 1, INTERVAL '5 minutes') THEN
+        RETURN COALESCE(v_current, 0);
+    END IF;
+
+    UPDATE public.songs
+    SET plays_count = COALESCE(plays_count, 0) + 1
+    WHERE id = p_song_id AND status = 'approved'
+    RETURNING plays_count INTO new_count;
+
+    RETURN COALESCE(new_count, 0);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.increment_song_play(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.increment_song_play(TEXT) TO anon, authenticated;
+
+-- 12.4 Auditoría: límite anti-inundación y correo anónimo marcado como no verificado
+CREATE OR REPLACE FUNCTION public.log_security_event(
+    p_action TEXT,
+    p_target_type TEXT DEFAULT NULL,
+    p_target_id TEXT DEFAULT NULL,
+    p_details JSONB DEFAULT '{}'::jsonb
+)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_uid UUID := auth.uid();
+    v_email TEXT := NULL;
+    v_safe_details JSONB := COALESCE(p_details, '{}'::jsonb);
+BEGIN
+    -- Lista blanca estricta de acciones reportables desde el cliente
+    IF p_action NOT IN ('LOGIN_FAILED', 'LOGIN_LOCKOUT', 'LOGIN_SUCCESS', 'LOGOUT', 'VALIDATION_BLOCKED') THEN
+        RAISE EXCEPTION 'Accion de auditoria no permitida';
+    END IF;
+
+    IF p_action IN ('LOGIN_SUCCESS', 'LOGOUT') AND v_uid IS NULL THEN
+        RETURN;
+    END IF;
+
+    IF length(v_safe_details::TEXT) > 1200 THEN
+        v_safe_details := jsonb_build_object('truncated', true);
+    END IF;
+
+    IF v_uid IS NOT NULL THEN
+        IF NOT public.rate_limit_allow('audit:user', 60, INTERVAL '10 minutes') THEN
+            RETURN;
+        END IF;
+        SELECT email INTO v_email FROM public.profiles WHERE id = v_uid;
+    ELSE
+        IF NOT public.rate_limit_allow('audit:anon', 20, INTERVAL '10 minutes') THEN
+            RETURN;
+        END IF;
+        -- El correo lo escribe quien llama: se guarda, pero marcado como no verificado
+        v_email := 'no verificado: ' || left(COALESCE(NULLIF(btrim(v_safe_details->>'email'), ''), 'anónimo'), 100);
+    END IF;
+
+    INSERT INTO public.security_audit_logs (actor_id, actor_email, action, target_type, target_id, details)
+    VALUES (v_uid, v_email, left(p_action, 60), left(p_target_type, 40), left(p_target_id, 80), v_safe_details);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.log_security_event(TEXT, TEXT, TEXT, JSONB) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.log_security_event(TEXT, TEXT, TEXT, JSONB) TO anon, authenticated;
+
+-- 12.5 Storage: los archivos se siguen viendo por su enlace público, pero ya no
+--      se puede listar el contenido de los buckets (revelaba IDs de usuarios).
+--      Cada dueño (y el admin) conserva lectura sobre su carpeta, necesaria para borrar.
+DROP POLICY IF EXISTS "Lectura publica media MTV" ON storage.objects;
+DROP POLICY IF EXISTS "Propietario o admin leen media" ON storage.objects;
+CREATE POLICY "Propietario o admin leen media"
+    ON storage.objects FOR SELECT
+    TO authenticated
+    USING (
+        bucket_id IN ('mtv-covers', 'mtv-audio', 'mtv-videos')
+        AND (
+            (storage.foldername(name))[1] = auth.uid()::TEXT
+            OR public.is_admin()
+        )
+    );
+
+-- --------------------------------------------------------------------------
+-- 13. REGISTRO DE IPs: EVENTOS DE SEGURIDAD Y VISITAS (RETENCIÓN 90 DÍAS)
+-- --------------------------------------------------------------------------
+-- La IP es un dato personal: solo el admin puede verla y se elimina a los 90 días.
+
+-- 13.1 IP y navegador de quien hace la petición (cabeceras que entrega Supabase)
+CREATE OR REPLACE FUNCTION public.request_header(p_name TEXT)
+RETURNS TEXT
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_headers JSON;
+BEGIN
+    BEGIN
+        v_headers := NULLIF(current_setting('request.headers', true), '')::JSON;
+    EXCEPTION WHEN OTHERS THEN
+        RETURN NULL;
+    END;
+    RETURN NULLIF(btrim(v_headers->>lower(p_name)), '');
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.request_client_ip()
+RETURNS TEXT
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT left(COALESCE(
+        public.request_header('cf-connecting-ip'),
+        public.request_header('x-real-ip'),
+        NULLIF(btrim(split_part(COALESCE(public.request_header('x-forwarded-for'), ''), ',', 1)), '')
+    ), 64);
+$$;
+
+CREATE OR REPLACE FUNCTION public.request_user_agent()
+RETURNS TEXT
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT left(regexp_replace(COALESCE(public.request_header('user-agent'), ''), '[[:cntrl:]]', '', 'g'), 300);
+$$;
+
+REVOKE ALL ON FUNCTION public.request_header(TEXT) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.request_client_ip() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.request_user_agent() FROM PUBLIC, anon, authenticated;
+
+-- 13.2 Cada evento de auditoría guarda automáticamente IP y navegador
+ALTER TABLE public.security_audit_logs ADD COLUMN IF NOT EXISTS ip_address TEXT;
+ALTER TABLE public.security_audit_logs ADD COLUMN IF NOT EXISTS user_agent TEXT;
+
+CREATE OR REPLACE FUNCTION public.stamp_audit_request_info()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    NEW.ip_address := COALESCE(NEW.ip_address, public.request_client_ip());
+    NEW.user_agent := COALESCE(NEW.user_agent, NULLIF(public.request_user_agent(), ''));
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_stamp_audit_request_info ON public.security_audit_logs;
+CREATE TRIGGER trg_stamp_audit_request_info
+    BEFORE INSERT ON public.security_audit_logs
+    FOR EACH ROW EXECUTE FUNCTION public.stamp_audit_request_info();
+
+
+-- 13.3 Registro de visitas (una por IP o usuario cada 30 minutos)
+CREATE TABLE IF NOT EXISTS public.site_visits (
+    id BIGSERIAL PRIMARY KEY,
+    ip_address TEXT,
+    user_agent TEXT,
+    path TEXT,
+    user_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+    user_email TEXT,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT timezone('utc'::text, now())
+);
+
+CREATE INDEX IF NOT EXISTS idx_site_visits_created ON public.site_visits (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_site_visits_ip ON public.site_visits (ip_address);
+
+ALTER TABLE public.site_visits ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.site_visits FROM anon;
+REVOKE INSERT, UPDATE, DELETE ON public.site_visits FROM authenticated;
+
+DROP POLICY IF EXISTS "Solo admin ve visitas" ON public.site_visits;
+CREATE POLICY "Solo admin ve visitas"
+    ON public.site_visits FOR SELECT
+    TO authenticated
+    USING (public.is_admin());
+
+-- 13.4 Retención: visitas e IPs de auditoría se eliminan a los 90 días
+--      (los eventos de auditoría se conservan, solo se borra su IP y navegador)
+CREATE OR REPLACE FUNCTION public.purge_expired_ip_data()
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+    DELETE FROM public.site_visits
+    WHERE created_at < now() - INTERVAL '90 days';
+
+    UPDATE public.security_audit_logs
+    SET ip_address = NULL, user_agent = NULL
+    WHERE created_at < now() - INTERVAL '90 days'
+      AND (ip_address IS NOT NULL OR user_agent IS NOT NULL);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.purge_expired_ip_data() FROM PUBLIC, anon, authenticated;
+
+-- 13.5 La app llama a esta función al abrirse
+CREATE OR REPLACE FUNCTION public.log_site_visit(p_path TEXT DEFAULT '/')
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_uid UUID := auth.uid();
+    v_email TEXT := NULL;
+BEGIN
+    -- Limpieza ocasional de datos vencidos
+    IF random() < 0.02 THEN
+        BEGIN
+            PERFORM public.purge_expired_ip_data();
+        EXCEPTION WHEN OTHERS THEN
+            NULL; -- una limpieza fallida nunca debe impedir registrar la visita
+        END;
+    END IF;
+
+    -- Una visita por IP/usuario cada 30 minutos (evita inundar la tabla)
+    IF NOT public.rate_limit_allow('visit', 1, INTERVAL '30 minutes') THEN
+        RETURN;
+    END IF;
+
+    IF v_uid IS NOT NULL THEN
+        SELECT email INTO v_email FROM public.profiles WHERE id = v_uid;
+    END IF;
+
+    INSERT INTO public.site_visits (ip_address, user_agent, path, user_id, user_email)
+    VALUES (
+        public.request_client_ip(),
+        NULLIF(public.request_user_agent(), ''),
+        left(regexp_replace(COALESCE(NULLIF(btrim(p_path), ''), '/'), '[[:cntrl:]]', '', 'g'), 200),
+        v_uid,
+        v_email
+    );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.log_site_visit(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.log_site_visit(TEXT) TO anon, authenticated;

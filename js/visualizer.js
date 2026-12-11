@@ -1,5 +1,5 @@
 /* ==========================================================================
-   WEB AUDIO API CANVAS VISUALIZER (MTV STAGE ENGINE)
+   WEB AUDIO API CANVAS VISUALIZER (NEON TV STAGE ENGINE)
    ========================================================================== */
 
 class MTVVisualizer {

@@ -80,7 +80,8 @@ class StationDB {
                 const { data, error } = await supabaseClient
                     .from(storeName)
                     .select('*')
-                    .order('created_at', { ascending: true });
+                    .order('created_at', { ascending: true })
+                    .order('id', { ascending: true }); // desempate estable si comparten fecha
 
                 if (!error && Array.isArray(data)) {
                     this.lastSupabaseError = null;
@@ -230,6 +231,41 @@ class StationDB {
         return localNormalized;
     }
 
+    /**
+     * Busca si un videoclip ya está publicado en cualquier estación.
+     * Usa la función segura find_song_by_video_key (ve todas las canciones, incluso
+     * ocultas o de otros usuarios); si aún no existe en Supabase, compara con las
+     * canciones visibles para este usuario. Devuelve { title, bandName, stationName } o null.
+     */
+    async findDuplicateVideo(videoUrl) {
+        const key = SecurityGuard.getVideoIdentityKey(videoUrl);
+        if (!key) return null;
+
+        if (supabaseClient) {
+            const { data, error } = await supabaseClient.rpc('find_song_by_video_key', { p_video_url: videoUrl });
+            if (!error) {
+                const row = Array.isArray(data) ? data[0] : data;
+                return row ? { title: row.title, bandName: row.band_name, stationName: row.station_name } : null;
+            }
+        }
+
+        const [songs, stations] = await Promise.all([
+            this.getAll('songs', { includeModerated: true }),
+            this.getAll('stations')
+        ]);
+        const match = songs.find(s => s.videoUrl && SecurityGuard.getVideoIdentityKey(s.videoUrl) === key);
+        if (!match) return null;
+        return {
+            title: match.title,
+            bandName: match.bandName,
+            stationName: stations.find(st => st.id === match.stationId)?.name || match.stationId
+        };
+    }
+
+    static describeDuplicate(dup) {
+        return `Este videoclip ya está publicado: "${dup.title}" de ${dup.bandName || 'otra banda'} en la estación "${dup.stationName}". No se puede repetir en ninguna estación.`;
+    }
+
     async createSong(songInput) {
         const userId = authEngine.getUserId();
         if (!userId || !authEngine.canPublishBand()) {
@@ -255,6 +291,12 @@ class StationDB {
         const youtubeVideoId = safeVideoUrl ? SecurityGuard.parseYouTubeVideoId(safeVideoUrl) : null;
         if (!safeAudioUrl && !safeVideoUrl) {
             throw new Error('Debes proporcionar un audio o un videoclip válido.');
+        }
+
+        // Un mismo videoclip no puede publicarse dos veces (ni en la misma ni en otra estación)
+        if (safeVideoUrl) {
+            const dup = await this.findDuplicateVideo(safeVideoUrl);
+            if (dup) throw new Error(StationDB.describeDuplicate(dup));
         }
 
         const fallbackCover = youtubeVideoId
@@ -507,6 +549,31 @@ class StationDB {
         return null;
     }
 
+    /**
+     * Registra la visita actual (IP y navegador los toma Supabase en el servidor;
+     * la app no los conoce ni los envía). Máx. una por IP/usuario cada 30 min.
+     */
+    async logSiteVisit() {
+        if (!supabaseClient) return;
+        try {
+            await supabaseClient.rpc('log_site_visit', { p_path: window.location.pathname || '/' });
+        } catch {
+            // El registro de visitas nunca debe impedir usar la app
+        }
+    }
+
+    async getSiteVisits(limit = 100) {
+        if (!supabaseClient || !authEngine.isAdmin()) return [];
+        const { data, error } = await supabaseClient
+            .from('site_visits')
+            .select('created_at,ip_address,user_agent,path,user_email')
+            .order('created_at', { ascending: false })
+            .limit(limit);
+
+        if (error) throw new Error(error.message);
+        return data || [];
+    }
+
     async getAuditLogs(limit = 50) {
         if (!supabaseClient || !authEngine.isAdmin()) return [];
         const { data, error } = await supabaseClient
@@ -550,7 +617,7 @@ class StationDB {
     // ----------------------------------------------------------------------
     async seedLocalFallbackIfEmpty() {
         const defaultStations = [
-            { id: 'rock-indie', name: 'MTV Rock Independiente', genre: 'Indie Rock / Post-Punk', description: 'Videoclips en vivo, riffs distorsionados y rock garajero independiente.', cover: 'https://images.unsplash.com/photo-1498038432885-c6f3f1b912ee?w=600&q=80' },
+            { id: 'rock-indie', name: 'Neon Rock Independiente', genre: 'Indie Rock / Post-Punk', description: 'Videoclips en vivo, riffs distorsionados y rock garajero independiente.', cover: 'https://images.unsplash.com/photo-1498038432885-c6f3f1b912ee?w=600&q=80' },
             { id: 'synthwave-cyber', name: 'Synthwave & Cyberpunk TV', genre: 'Synthwave / Retro Electro', description: 'Videoclips con estética ochentera, luces de neón y carreras de autos futuristas.', cover: 'https://images.unsplash.com/photo-1508700115892-45ecd05ae2ad?w=600&q=80' },
             { id: 'pop-latino-indie', name: 'Pop Alternativo & Funk', genre: 'Indie Pop / Funk', description: 'Videoclips llenos de color, ritmos bañados por el sol y grooves bailables.', cover: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?w=600&q=80' }
         ];

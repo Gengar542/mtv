@@ -147,7 +147,7 @@ class BandRegistrationModule {
             const label = document.getElementById('audio-file-name');
             if (!file) {
                 this.audioFile = null;
-                if (label) label.textContent = 'Seleccionar archivo de audio (MP3 / WAV / OGG)';
+                if (label) label.textContent = 'Seleccionar archivo de audio (opcional si subes videoclip)';
                 return;
             }
 
@@ -155,7 +155,7 @@ class BandRegistrationModule {
             if (!check.valid) {
                 e.target.value = '';
                 this.audioFile = null;
-                if (label) label.textContent = 'Seleccionar archivo de audio (MP3 / WAV / OGG)';
+                if (label) label.textContent = 'Seleccionar archivo de audio (opcional si subes videoclip)';
                 window.app?.showToast(check.reason, 'error');
                 return;
             }
@@ -294,6 +294,13 @@ class BandRegistrationModule {
                 }
             }
 
+            // 0. Rechazar videoclips ya publicados antes de subir nada a Storage
+            if (safeVideoFallback) {
+                submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Verificando que el videoclip no esté repetido...';
+                const dup = await this.db.findDuplicateVideo(safeVideoFallback);
+                if (dup) throw new Error(StationDB.describeDuplicate(dup));
+            }
+
             // 1. Subir portada a Supabase Storage si existe (o miniatura oficial de YouTube)
             let coverUrl = ytVideoIdPreview
                 ? `https://i.ytimg.com/vi/${ytVideoIdPreview}/hqdefault.jpg`
@@ -351,7 +358,7 @@ class BandRegistrationModule {
             }
 
             // 5. Publicar canción + videoclip
-            submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Publicando tema en Cyber-MTV...';
+            submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Publicando tema en Neon TV...';
             const createdSong = await this.db.createSong({
                 bandId: targetBand.id,
                 bandName: targetBand.name,
@@ -364,7 +371,7 @@ class BandRegistrationModule {
                 year: new Date().getFullYear()
             });
 
-            window.app?.showToast(`¡"${createdSong.title}" de ${targetBand.name} ya está al aire en Cyber-MTV!`, 'success');
+            window.app?.showToast(`¡"${createdSong.title}" de ${targetBand.name} ya está al aire en Neon TV!`, 'success');
 
             document.getElementById('band-register-form').reset();
             this.audioFile = null;
@@ -377,7 +384,7 @@ class BandRegistrationModule {
 
             const thumb = document.getElementById('cover-preview-thumb');
             if (thumb) thumb.style.display = 'none';
-            document.getElementById('audio-file-name').textContent = 'Seleccionar archivo de audio (MP3 / WAV / OGG)';
+            document.getElementById('audio-file-name').textContent = 'Seleccionar archivo de audio (opcional si subes videoclip)';
             document.getElementById('cover-file-name').textContent = 'Subir imagen JPG, PNG o WebP (máx. 5 MB)';
             document.getElementById('video-file-name').textContent = 'Subir archivo MP4 o WebM (máx. 50 MB, opcional)';
 

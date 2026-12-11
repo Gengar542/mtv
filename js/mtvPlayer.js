@@ -1,5 +1,5 @@
 /* ==========================================================================
-   MTV BROADCAST ENGINE WITH MP4 + YOUTUBE + AUDIO VISUALIZER SYNC
+   NEON TV BROADCAST ENGINE WITH MP4 + YOUTUBE + AUDIO VISUALIZER SYNC
    ========================================================================== */
 
 class MTVPlayer {
@@ -474,9 +474,9 @@ class MTVPlayer {
                 ? [{ src: coverSrc, sizes: '512x512' }]
                 : [];
             navigator.mediaSession.metadata = new MediaMetadata({
-                title: song.title || 'Cyber-MTV',
+                title: song.title || 'Neon TV',
                 artist: song.bandName || bandInfo?.name || 'Banda Independiente',
-                album: `${song.album || 'Single'} • ${this.currentStation?.name || 'Cyber-MTV'}`,
+                album: `${song.album || 'Single'} • ${this.currentStation?.name || 'Neon TV'}`,
                 artwork
             });
         } catch {
@@ -621,7 +621,7 @@ class MTVPlayer {
         const bandInfo = bands.find(b => b.id === song.bandId) || {
             name: song.bandName || 'Banda Independiente',
             genre: 'Indie Rock',
-            bio: 'Banda inscrita en la red de videoclips de Cyber-MTV.',
+            bio: 'Banda inscrita en la red de videoclips de Neon TV.',
             instagram: ''
         };
         this.currentBandInfo = bandInfo;
@@ -778,7 +778,7 @@ class MTVPlayer {
         document.getElementById('player-thumb').src = coverSrc;
         document.getElementById('mtv-big-cover').src = coverSrc;
         this.updateMediaSessionMetadata(song, bandInfo, coverSrc);
-        document.title = `${song.title} — ${song.bandName || bandInfo.name} | Cyber-MTV`;
+        document.title = `${song.title} — ${song.bandName || bandInfo.name} | Neon TV`;
 
         document.getElementById('mtv-info-song-title').textContent = song.title;
         document.getElementById('mtv-info-band-name').textContent = song.bandName || bandInfo.name;
@@ -821,7 +821,7 @@ class MTVPlayer {
         const lowerThird = document.getElementById('mtv-lower-third');
         if (!lowerThird) return;
 
-        document.getElementById('lt-station').textContent = this.currentStation ? this.currentStation.name.toUpperCase() : 'MTV INDIE';
+        document.getElementById('lt-station').textContent = this.currentStation ? this.currentStation.name.toUpperCase() : 'NEON TV';
         document.getElementById('lt-song').textContent = song.title.toUpperCase();
         document.getElementById('lt-band').textContent = (song.bandName || bandInfo.name).toUpperCase();
 

@@ -228,7 +228,7 @@ function createAppServer(rootDir = PUBLIC_DIR) {
 if (require.main === module) {
     const server = createAppServer(PUBLIC_DIR);
     server.listen(PORT, HOST, () => {
-        console.log(`Cyber-MTV Secure Server running at http://${HOST}:${PORT}/`);
+        console.log(`Neon TV Secure Server running at http://${HOST}:${PORT}/`);
     });
 }
 

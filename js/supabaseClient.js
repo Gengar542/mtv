@@ -2,8 +2,8 @@
    SUPABASE CLOUD CLIENT INTEGRATION & SCHEMA DIAGNOSTICS
    ========================================================================== */
 
-const SUPABASE_URL = "https://clanvfnkyrfribkoafkm.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_PCnd3P37NqCR6T9FxCJJyw_8_C62mM3";
+const SUPABASE_URL = "https://oeivazrgsigawccjchkj.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_sLHL_Xv83OXpXci-24HIOA_eml8xAFr";
 
 let supabaseClient = null;
 
