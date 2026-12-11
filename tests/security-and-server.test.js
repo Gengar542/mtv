@@ -382,13 +382,13 @@ describe('Integridad HTML/JS y Cumplimiento CSP', () => {
         assert.equal(clientJs.includes('service_role'), false);
         assert.equal(clientJs.includes('postgresql://'), false);
 
-        const rootSql = fs.readFileSync(path.join(projectRoot, 'supabase-setup.sql'), 'utf8');
+        const rootSql = fs.readFileSync(path.join(projectRoot, 'supabase-setup.sql'), 'utf8').replace(/\r\n/g, '\n'); // independiente de CRLF/LF del checkout
         // supabase-setup.sql = todas las migraciones en orden (para instalar de una vez en el SQL Editor)
         const migrationsDir = path.join(projectRoot, 'supabase/migrations');
         const migrationSql = fs.readdirSync(migrationsDir)
             .filter(f => f.endsWith('.sql'))
             .sort()
-            .map(f => fs.readFileSync(path.join(migrationsDir, f), 'utf8'))
+            .map(f => fs.readFileSync(path.join(migrationsDir, f), 'utf8').replace(/\r\n/g, '\n'))
             .join('\n');
         assert.equal(migrationSql, rootSql);
         assert.ok(rootSql.includes('CREATE UNIQUE INDEX IF NOT EXISTS songs_unique_video_key_idx'));
