@@ -6,6 +6,10 @@ node_modules/
 .env.local
 .env.*
 
+# Supabase CLI temporary files
+supabase/.temp/
+supabase/.branches/
+
 # Logs
 *.log
 
